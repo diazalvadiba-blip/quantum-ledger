@@ -1,0 +1,1873 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quantum Ledger — Open-source trading journal</title>
+    <meta name="description" content="A free, local-first trading journal and analytics dashboard for recording trades, reviewing performance, and testing ideas.">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts - Inter & Space Grotesk -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <!-- Librerías para exportar a PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.29/jspdf.plugin.autotable.min.js"></script>
+    <!-- Chart.js para visualizaciones financieras -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Tone.js para efectos de sonido profesionales interactivos -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    
+    <style>
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background-color: #020617; /* Slate 950 */
+            color: #f8fafc; /* Slate 50 */
+        }
+        .font-header {
+            font-family: 'Space Grotesk', sans-serif;
+        }
+        /* Glassmorphism custom design system tokens */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .glass-panel-accent {
+            background: rgba(30, 41, 59, 0.8);
+            border: 1px solid rgba(59, 130, 246, 0.15);
+        }
+        /* Neon glowing accents */
+        .glow-emerald { box-shadow: 0 0 15px rgba(16, 185, 129, 0.15); }
+        .glow-rose { box-shadow: 0 0 15px rgba(244, 63, 94, 0.15); }
+        .glow-blue { box-shadow: 0 0 15px rgba(59, 130, 246, 0.15); }
+        
+        /* Custom sleek scrollbar */
+        ::-webkit-scrollbar {
+            height: 6px;
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #020617;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+    </style>
+</head>
+<body class="p-3 md:p-6 min-h-screen">
+
+    <div id="toastNotification" class="fixed top-5 right-5 z-50 transform translate-y-[-150%] transition-all duration-300 ease-out flex items-center p-4 rounded-xl shadow-2xl glass-panel text-slate-100 border border-slate-700 max-w-md w-full" role="alert">
+        <div id="toastIcon" class="inline-flex items-center justify-center flex-shrink-0 w-10 h-10 rounded-lg"></div>
+        <div class="ml-3">
+            <div id="toastTitle" class="text-sm font-bold font-header">Notificación</div>
+            <div id="toastMessage" class="text-xs text-slate-400 mt-0.5"></div>
+        </div>
+    </div>
+
+    <!-- MAIN DASHBOARD WRAPPER -->
+    <div class="max-w-7xl mx-auto flex flex-col gap-6">
+        
+        <!-- HEADER PRINCIPAL & SELECTOR DE CARTERAS (SISTEMA MULTI-PORTAFOLIO) -->
+        <header class="glass-panel p-6 rounded-2xl border border-slate-800 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
+            <div>
+                <div class="flex items-center gap-2 mb-1">
+                    <span class="px-2.5 py-0.5 rounded-full text-[9px] font-extrabold bg-blue-500/10 text-blue-400 border border-blue-500/20 tracking-wider uppercase">Institutional Quant Workstation</span>
+                    <span class="px-2.5 py-0.5 rounded-full text-[9px] font-extrabold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 tracking-wider uppercase flex items-center gap-1">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Tone.js Audio Activo
+                    </span>
+                </div>
+                <h1 class="text-3xl font-black font-header tracking-tight text-white flex items-center gap-2">
+                    QUANTUM<span class="text-blue-500 font-light">LEDGER</span> <span class="text-xs text-slate-400 bg-slate-900 border border-slate-800 p-1 px-2.5 rounded-md font-mono">v100.2</span>
+                </h1>
+                <p class="text-slate-400 text-xs mt-1">Terminal de backtesting multi-cuenta con simulación de Sharpe, curva de equidad dinámica e interés compuesto.</p>
+            </div>
+
+            <!-- CONTROLES GLOBALES DE CARTERAS Y PERÍODOS -->
+            <div class="flex flex-wrap items-center gap-3 w-full lg:w-auto">
+                <!-- Selector de Portafolio / Cuenta -->
+                <div class="flex flex-col gap-1 flex-1 lg:flex-initial">
+                    <span class="text-[9px] font-bold text-slate-500 tracking-wider uppercase">PORTAFOLIO ACTIVO</span>
+                    <div class="flex gap-2">
+                        <select id="portfolioSelector" onchange="cambiarPortafolio()" class="p-2 border border-slate-800 bg-slate-950 rounded-lg font-bold text-slate-200 focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer text-xs min-w-[140px]">
+                            <!-- Cargado dinámicamente -->
+                        </select>
+                        <button onclick="nuevoPortafolio()" class="p-2 bg-blue-600/10 border border-blue-500/30 hover:bg-blue-600/20 text-blue-400 rounded-lg text-xs font-bold transition-all cursor-pointer" title="Crear nueva cartera de Backtest">
+                            +
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Selector de Año -->
+                <div class="flex flex-col gap-1">
+                    <span class="text-[9px] font-bold text-slate-500 tracking-wider uppercase">AÑO</span>
+                    <select id="selectorAnio" onchange="cambiarPeriodo()" class="p-2 border border-slate-800 bg-slate-950 rounded-lg font-bold text-slate-200 focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer text-xs">
+                        <option value="ALL">TODOS</option>
+                        <option value="2024">2024</option>
+                        <option value="2025">2025</option>
+                        <option value="2026" selected>2026</option>
+                        <option value="2027">2027</option>
+                        <option value="2028">2028</option>
+                    </select>
+                </div>
+
+                <!-- Selector de Mes -->
+                <div class="flex flex-col gap-1">
+                    <span class="text-[9px] font-bold text-slate-500 tracking-wider uppercase">MES</span>
+                    <select id="selectorMes" onchange="cambiarPeriodo()" class="p-2 border border-slate-800 bg-slate-950 rounded-lg font-bold text-slate-200 focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer text-xs">
+                        <option value="ALL">TODOS</option>
+                        <option value="01">Enero</option>
+                        <option value="02">Febrero</option>
+                        <option value="03" selected>Marzo</option>
+                        <option value="04">Abril</option>
+                        <option value="05">Mayo</option>
+                        <option value="06">Junio</option>
+                        <option value="07">Julio</option>
+                        <option value="08">Agosto</option>
+                        <option value="09">Septiembre</option>
+                        <option value="10">Octubre</option>
+                        <option value="11">Noviembre</option>
+                        <option value="12">Diciembre</option>
+                    </select>
+                </div>
+
+                <!-- Audio Switcher -->
+                <div class="flex flex-col gap-1">
+                    <span class="text-[9px] font-bold text-slate-500 tracking-wider uppercase">AUDIO HÁPTICO</span>
+                    <button id="btnAudioToggle" onclick="toggleAudio()" class="p-2 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 hover:bg-emerald-500/20 cursor-pointer">
+                        🔊 ACTIVO
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- PANEL DE CONTROL DE PESTAÑAS (TAB SYSTEM) -->
+        <div class="flex gap-2 border-b border-slate-800 pb-1 overflow-x-auto">
+            <button onclick="cambiarPestaña('pestañaRegistro')" id="tab_pestañaRegistro" class="px-5 py-2.5 rounded-t-xl font-header font-bold text-xs transition-all border-b-2 border-blue-500 bg-slate-900 text-white cursor-pointer">
+                📊 Terminal de Registro & Datos
+            </button>
+            <button onclick="cambiarPestaña('pestañaAnalitica')" id="tab_pestañaAnalitica" class="px-5 py-2.5 rounded-t-xl font-header font-bold text-xs transition-all border-b-2 border-transparent text-slate-400 hover:text-slate-200 cursor-pointer">
+                📈 Analítica Avanzada & Métricas Quant
+            </button>
+            <button onclick="cambiarPestaña('pestañaSimulador')" id="tab_pestañaSimulador" class="px-5 py-2.5 rounded-t-xl font-header font-bold text-xs transition-all border-b-2 border-transparent text-slate-400 hover:text-slate-200 cursor-pointer">
+                🔮 Simulador de Crecimiento Compuesto
+            </button>
+        </div>
+
+        <!-- SECCIÓN 1: TERMINAL DE REGISTRO & DATOS -->
+        <div id="pestañaRegistro" class="tab-content flex flex-col gap-6">
+            
+            <!-- TARJETAS DE MÁXIMO RENDIMIENTO (DECK DE MÉTRICAS COMPLETO) -->
+            <div class="grid grid-cols-2 lg:grid-cols-6 gap-3">
+                <div class="glass-panel p-4 rounded-xl border border-slate-800 glow-blue text-center">
+                    <p class="text-[9px] font-bold text-slate-500 uppercase tracking-wider">BALANCE NETO</p>
+                    <p id="statGanancias" class="text-xl md:text-2xl font-black font-header mt-1 text-emerald-400">$0.00</p>
+                    <span id="statPctCrecimiento" class="text-[9px] text-slate-400 block mt-0.5">0.00% Retorno</span>
+                </div>
+                <div class="glass-panel p-4 rounded-xl border border-slate-800 text-center">
+                    <p class="text-[9px] font-bold text-slate-500 uppercase tracking-wider">PIPS TOTALES</p>
+                    <p id="statPips" class="text-xl md:text-2xl font-black font-header mt-1 text-blue-400">0 Pips</p>
+                    <span id="statPromedioPips" class="text-[9px] text-slate-500 block mt-0.5">0 pips de media</span>
+                </div>
+                <div class="glass-panel p-4 rounded-xl border border-slate-800 text-center">
+                    <p class="text-[9px] font-bold text-slate-500 uppercase tracking-wider">WIN RATE (EFECTIVIDAD)</p>
+                    <p id="statWinRate" class="text-xl md:text-2xl font-black font-header mt-1 text-amber-400">0%</p>
+                    <span id="statTotalTrades" class="text-[9px] text-slate-500 block mt-0.5">0 Trades registrados</span>
+                </div>
+                <div class="glass-panel p-4 rounded-xl border border-slate-800 text-center">
+                    <p class="text-[9px] font-bold text-slate-500 uppercase tracking-wider">PROFIT FACTOR</p>
+                    <p id="statProfitFactor" class="text-xl md:text-2xl font-black font-header mt-1 text-purple-400">0.00</p>
+                    <span class="text-[9px] text-slate-500 block mt-0.5">Suma Ganadas / Perdidas</span>
+                </div>
+                <div class="glass-panel p-4 rounded-xl border border-slate-800 text-center hover:scale-105 transition-all">
+                    <p class="text-[9px] font-bold text-slate-500 uppercase tracking-wider">RATIO DE SHARPE</p>
+                    <p id="statSharpe" class="text-xl md:text-2xl font-black font-header mt-1 text-pink-400">0.00</p>
+                    <span id="statSharpeCalidad" class="text-[9px] text-slate-500 block mt-0.5">Medición de Consistencia</span>
+                </div>
+                <div class="glass-panel p-4 rounded-xl border border-slate-800 text-center hover:scale-105 transition-all">
+                    <p class="text-[9px] font-bold text-slate-500 uppercase tracking-wider">MAX DRAWDOWN %</p>
+                    <p id="statMaxDD" class="text-xl md:text-2xl font-black font-header mt-1 text-rose-500">0.00%</p>
+                    <span id="statRecoveryFactor" class="text-[9px] text-slate-500 block mt-0.5">Rec. Factor: 0.00</span>
+                </div>
+            </div>
+
+            <!-- FORMULARIO DE ENTRADA INTUITIVA RÁPIDA -->
+            <div class="glass-panel p-6 rounded-2xl border border-slate-800">
+                <div class="flex justify-between items-center mb-4 border-b border-slate-800/80 pb-3">
+                    <h2 class="text-md font-bold font-header text-slate-200 flex items-center gap-2">
+                        <span class="p-1 rounded bg-blue-500/10 text-blue-400">✍️</span> Panel de Ingreso de Operación
+                    </h2>
+                    <div class="flex items-center gap-3">
+                        <!-- Botón de Entrada Inteligente por Voz -->
+                        <button type="button" id="btnVoiceInput" onclick="toggleVoiceRecognition()" class="flex items-center gap-1.5 px-3 py-1.5 bg-blue-500/10 border border-blue-500/30 hover:bg-blue-500/20 text-blue-400 rounded-lg text-xs font-bold transition-all cursor-pointer shadow-sm glow-blue" title="Rellenar usando tu voz">
+                            <span id="voiceMicIcon" class="text-sm">🎙️</span> <span id="voiceMicText">DICTADO POR VOZ</span>
+                        </button>
+                        <span class="text-xs text-slate-500 hidden md:inline">Completa manualmente y pulsa Enter, o dicta todo y di "guardar" al final</span>
+                    </div>
+                </div>
+                
+                <form id="tradeForm" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 mb-1 tracking-wider">ACTIVO / DIVISA</label>
+                        <input type="text" id="divisa" value="XAUUSD" class="w-full p-2 bg-slate-950 border border-slate-800 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm font-semibold text-white uppercase" required>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 mb-1 tracking-wider">LOTAJE</label>
+                        <input type="number" step="0.01" id="lotaje" value="0.10" class="w-full p-2 bg-slate-950 border border-slate-800 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm text-white" required>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 mb-1 tracking-wider">FECHA OPERACIÓN</label>
+                        <input type="date" id="fecha" class="w-full p-2 bg-slate-950 border border-slate-800 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm text-slate-200 font-medium" required>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 mb-1 tracking-wider">¿2 QUIEBRES DE ESTRUCTURA?</label>
+                        <select id="quiebres" class="w-full p-2 bg-slate-950 border border-slate-800 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm text-white">
+                            <option value="SÍ">SÍ</option>
+                            <option value="NO">NO</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 mb-1 tracking-wider">HORA ENTRADA</label>
+                        <input type="time" id="horaEntrada" value="09:00" class="w-full p-2 bg-slate-950 border border-slate-800 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm text-white" required>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 mb-1 tracking-wider">HORA SALIDA</label>
+                        <input type="time" id="horaSalida" value="10:30" class="w-full p-2 bg-slate-950 border border-slate-800 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm text-white">
+                    </div>
+
+                    <!-- Botones Rápidos de Dirección -->
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 mb-1 tracking-wider">DIRECCIÓN (DIR)</label>
+                        <div class="flex gap-2">
+                            <button type="button" id="btnBuy" onclick="setDireccion('BUY')" class="flex-1 py-2 rounded-lg font-bold text-xs bg-slate-900 border border-slate-800 text-slate-400 transition-all cursor-pointer hover:border-slate-700">BUY</button>
+                            <button type="button" id="btnSell" onclick="setDireccion('SELL')" class="flex-1 py-2 rounded-lg font-bold text-xs bg-slate-900 border border-slate-800 text-slate-400 transition-all cursor-pointer hover:border-slate-700">SELL</button>
+                        </div>
+                    </div>
+
+                    <!-- Botones Rápidos de Estado -->
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 mb-1 tracking-wider">ESTADO FINAL</label>
+                        <div class="flex gap-2">
+                            <button type="button" id="btnSL" onclick="setEstado('SL')" class="flex-1 py-2 rounded-lg font-bold text-xs bg-slate-900 border border-slate-800 text-slate-400 transition-all cursor-pointer hover:border-slate-700">SL</button>
+                            <button type="button" id="btnTP" onclick="setEstado('TP')" class="flex-1 py-2 rounded-lg font-bold text-xs bg-slate-900 border border-slate-800 text-slate-400 transition-all cursor-pointer hover:border-slate-700">TP</button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 mb-1 tracking-wider">PIPS TP (GANADO)</label>
+                        <input type="number" id="pips" placeholder="77" class="w-full p-2 bg-slate-950 border border-slate-800 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm text-right text-white">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 mb-1 tracking-wider">PIPS SL (PERDIDO)</label>
+                        <input type="number" id="pipsSL" placeholder="-30" class="w-full p-2 bg-slate-950 border border-slate-800 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm text-right text-white">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 mb-1 tracking-wider">MONTO ($)</label>
+                        <input type="number" id="monto" placeholder="315" class="w-full p-2 bg-slate-950 border border-slate-800 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm text-right text-white" required>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 mb-1 tracking-wider">R:R REAL / SETUP (ESTRATEGIA)</label>
+                        <div class="flex gap-1">
+                            <input type="text" id="rr" placeholder="2.5" class="w-1/2 p-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-center text-white" required>
+                            <input type="text" id="setup" placeholder="V. F" class="w-1/2 p-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-center text-white uppercase" required>
+                        </div>
+                    </div>
+
+                    <div class="col-span-2 md:col-span-3">
+                        <label class="block text-[10px] font-bold text-slate-400 mb-1 tracking-wider">🔗 LINK CAPTURA ENTRADA (TRADINGVIEW)</label>
+                        <input type="url" id="linkEntrada" placeholder="https://www.tradingview.com/x/..." class="w-full p-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-blue-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none">
+                    </div>
+                    <div class="col-span-2 md:col-span-3">
+                        <label class="block text-[10px] font-bold text-slate-400 mb-1 tracking-wider">🔗 LINK CAPTURA SALIDA / RESULTADOS</label>
+                        <input type="url" id="linkSalida" placeholder="https://..." class="w-full p-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-blue-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none">
+                    </div>
+
+                    <!-- BOTONES DE GESTIÓN Y ACCIONES DE RESPALDO -->
+                    <div class="col-span-2 md:col-span-6 flex flex-wrap justify-between items-center gap-4 mt-2 pt-4 border-t border-slate-800">
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" onclick="exportarBackupJSON()" class="bg-slate-900 hover:bg-slate-800 text-slate-300 font-semibold px-4 py-2 rounded-lg text-xs transition-all border border-slate-800 cursor-pointer flex items-center gap-1">
+                                💾 Exportar Backup (JSON)
+                            </button>
+                            <label class="bg-slate-900 hover:bg-slate-800 text-slate-300 font-semibold px-4 py-2 rounded-lg text-xs transition-all border border-slate-800 cursor-pointer flex items-center gap-1">
+                                📁 Importar Backup (JSON)
+                                <input type="file" id="importJson" class="hidden" accept=".json" onchange="importarBackupJSON(event)">
+                            </label>
+                            <button type="button" onclick="limpiarPeriodoActual()" class="bg-rose-950/20 hover:bg-rose-950/40 text-rose-400 font-semibold px-4 py-2 rounded-lg text-xs transition-all border border-rose-950/50 cursor-pointer">
+                                🗑️ Limpiar este Período
+                            </button>
+                        </div>
+
+                        <div class="flex gap-2">
+                            <button type="button" onclick="exportarPDF()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-5 py-2.5 rounded-lg text-xs transition-all flex items-center gap-2 shadow-lg shadow-emerald-900/30 cursor-pointer">
+                                📥 Exportar PDF con Informe
+                            </button>
+                            <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-6 py-2.5 rounded-lg text-xs transition-all flex items-center gap-2 shadow-lg shadow-blue-900/40 cursor-pointer">
+                                ➕ Registrar Operación
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            <!-- TABLA DE OPERACIONES DEL PORTAFOLIO -->
+            <div class="glass-panel rounded-2xl border border-slate-800 overflow-hidden">
+                <div class="p-4 bg-slate-950/80 border-b border-slate-800 flex justify-between items-center flex-wrap gap-2">
+                    <span class="font-header font-bold text-xs text-slate-300">HISTORIAL DE TRADES PARA EL PERÍODO SELECCIONADO</span>
+                    <div class="flex gap-2 items-center">
+                        <input type="text" id="tableFilter" onkeyup="filtrarTabla()" placeholder="Filtrar por divisa/setup..." class="p-1 px-3 bg-slate-900 border border-slate-800 rounded-lg text-xs text-white outline-none focus:ring-1 focus:ring-blue-500">
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full border-collapse text-left text-xs min-w-[1250px]">
+                        <thead>
+                            <tr class="bg-slate-950 text-slate-300 font-bold border-b border-slate-800">
+                                <th class="p-4 border-r border-slate-800/60 text-center w-12">N°</th>
+                                <th class="p-4 border-r border-slate-800/60 text-center">LOTAJE</th>
+                                <th class="p-4 border-r border-slate-800/60 text-center">DIVISA</th>
+                                <th class="p-4 border-r border-slate-800/60 text-center">FECHA</th>
+                                <th class="p-4 border-r border-slate-800/60 text-center">2 QUIEBR.</th>
+                                <th class="p-4 border-r border-slate-800/60 text-center">HORA IN</th>
+                                <th class="p-4 border-r border-slate-800/60 text-center">HORA OUT</th>
+                                <th class="p-4 border-r border-slate-800/60 text-center">DIR</th>
+                                <th class="p-4 border-r border-slate-800/60 text-center">ESTADO</th>
+                                <th class="p-4 border-r border-slate-800/60 text-center text-emerald-400">PIPS TP</th>
+                                <th class="p-4 border-r border-slate-800/60 text-center text-rose-400">PIPS SL</th>
+                                <th class="p-4 border-r border-slate-800/60 text-center text-cyan-400">RESULTADO ($)</th>
+                                <th class="p-4 border-r border-slate-800/60 text-center">R:R</th>
+                                <th class="p-4 border-r border-slate-800/60">LINK IN</th>
+                                <th class="p-4 border-r border-slate-800/60">LINK OUT</th>
+                                <th class="p-4 border-r border-slate-800/60 text-center">SETUP</th>
+                                <th class="p-4 text-rose-400 text-center">ACCIÓN</th>
+                            </tr>
+                        </thead>
+                        <tbody id="bitacoraBody" class="divide-y divide-slate-800 bg-slate-900/20">
+                            <!-- Filas dinámicas -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- SECCIÓN 2: ANALÍTICA AVANZADA & GRÁFICOS INTERACTIVOS -->
+        <div id="pestañaAnalitica" class="tab-content hidden flex flex-col gap-6">
+            
+            <!-- INFORMES ESTADÍSTICOS ADICIONALES -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Rango Horario (Moda) -->
+                <div class="glass-panel p-5 rounded-xl border border-slate-800">
+                    <p class="text-[10px] font-bold text-blue-400 uppercase tracking-wider mb-2">⏱️ Hora de Entrada Más Frecuente</p>
+                    <p id="reporteModa" class="text-base font-bold text-slate-200 mt-2 font-header">Cargando análisis de tiempos...</p>
+                </div>
+                <!-- Rendimiento por Bloques -->
+                <div class="glass-panel p-5 rounded-xl border border-slate-800">
+                    <p class="text-[10px] font-bold text-purple-400 uppercase tracking-wider mb-2">📊 Desempeño por Bloques de 15 Minutos</p>
+                    <div id="reporteBloques" class="text-xs text-slate-400 mt-2 space-y-2 max-h-[140px] overflow-y-auto pr-1">
+                        Cargando bloques...
+                    </div>
+                </div>
+                <!-- Rendimiento por Setups (Estrategias) -->
+                <div class="glass-panel p-5 rounded-xl border border-slate-800">
+                    <p class="text-[10px] font-bold text-amber-400 uppercase tracking-wider mb-2">⚡ Win Rate de Estrategias Registradas</p>
+                    <div id="reporteSetups" class="text-xs text-slate-400 mt-2 space-y-2 max-h-[140px] overflow-y-auto pr-1">
+                        Esperando datos para análisis de setup...
+                    </div>
+                </div>
+            </div>
+
+            <!-- PANEL DE GRÁFICOS DE RENDIMIENTO AVANZADO -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Gráfico de Curva de Crecimiento con área de relleno -->
+                <div class="glass-panel p-6 rounded-2xl border border-slate-800 flex flex-col justify-between">
+                    <div>
+                        <h4 class="text-xs font-bold text-emerald-400 uppercase tracking-widest mb-1 font-header">📈 CURVA DE CRECIMIENTO ACUMULADO (EQUITY CURVE)</h4>
+                        <p class="text-[11px] text-slate-400">Evolución de capital acumulado en base a tus resultados de backtesting.</p>
+                    </div>
+                    <div class="h-[280px] mt-4 relative">
+                        <canvas id="growthChartCanvas"></canvas>
+                    </div>
+                </div>
+
+                <!-- Gráfico de Rendimiento por Día de la Semana -->
+            <div class="glass-panel p-6 rounded-2xl border border-slate-800 flex flex-col justify-between">
+                <div>
+                    <h4 class="text-xs font-bold text-blue-400 uppercase tracking-widest mb-1 font-header">📅 RENDIMIENTO NETO POR DÍA OPERATIVO</h4>
+                    <p class="text-[11px] text-slate-400">Visualiza qué días específicos de la semana entregan retornos rentables.</p>
+                    <div class="flex flex-wrap gap-3 mt-2 text-[9px] font-bold tracking-wider uppercase">
+                        <span class="flex items-center gap-1 text-slate-500">
+                            <span class="w-2 h-2 rounded bg-cyan-500/20 border border-cyan-400"></span> Martes/Jueves (Win)
+                        </span>
+                        <span class="flex items-center gap-1 text-slate-500">
+                            <span class="w-2 h-2 rounded bg-pink-500/20 border border-pink-400"></span> Martes/Jueves (Loss)
+                        </span>
+                        <span class="flex items-center gap-1 text-slate-500">
+                            <span class="w-2 h-2 rounded bg-slate-800 border border-slate-600"></span> Otros Días
+                        </span>
+                    </div>
+                </div>
+                <div class="h-[280px] mt-4 relative">
+                    <canvas id="dayPerformanceChartCanvas"></canvas>
+                </div>
+            </div>
+
+            <!-- SECCIÓN EXTRA: RACHAS DE MERCADO -->
+            <div class="glass-panel p-6 rounded-2xl border border-slate-800 grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div class="p-4 bg-slate-950/65 rounded-xl border border-slate-800 text-center">
+                    <span class="text-[9px] font-bold text-slate-500 uppercase tracking-wider block">Mayor Racha Ganadora (Consecutivos)</span>
+                    <span id="statRachaGanadora" class="text-xl font-black font-header text-emerald-400 mt-1 block">0</span>
+                </div>
+                <div class="p-4 bg-slate-950/65 rounded-xl border border-slate-800 text-center">
+                    <span class="text-[9px] font-bold text-slate-500 uppercase tracking-wider block">Mayor Racha Perdedora (Consecutivos)</span>
+                    <span id="statRachaPerdedora" class="text-xl font-black font-header text-rose-400 mt-1 block">0</span>
+                </div>
+                <div class="p-4 bg-slate-950/65 rounded-xl border border-slate-800 text-center">
+                    <span class="text-[9px] font-bold text-slate-500 uppercase tracking-wider block">Tamaño Medio del Trade Ganador</span>
+                    <span id="statPromedioGanadoras" class="text-xl font-black font-header text-slate-300 mt-1 block">$0.00</span>
+                </div>
+                <div class="p-4 bg-slate-950/65 rounded-xl border border-slate-800 text-center">
+                    <span class="text-[9px] font-bold text-slate-500 uppercase tracking-wider block">Tamaño Medio del Trade Perdedor</span>
+                    <span id="statPromedioPerdedoras" class="text-xl font-black font-header text-slate-300 mt-1 block">$0.00</span>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- SECCIÓN 3: SIMULADOR DE INTERÉS COMPUESTO CUÁNTICO -->
+        <div id="pestañaSimulador" class="tab-content hidden flex flex-col lg:flex-row gap-6">
+            
+            <!-- ENTRADA DE CONFIGURACIÓN DEL SIMULADOR -->
+            <div class="glass-panel p-6 rounded-2xl border border-slate-800 flex-1 flex flex-col gap-4">
+                <div>
+                    <h3 class="text-md font-bold font-header text-slate-200 flex items-center gap-2 mb-1">
+                        <span class="p-1 rounded bg-blue-500/10 text-blue-400">🔮</span> Configurar Proyección Compuesta
+                    </h3>
+                    <p class="text-xs text-slate-400">Simula el crecimiento exponencial de una cuenta basándose en los parámetros de tu backtest actual.</p>
+                </div>
+                
+                <div class="grid grid-cols-2 gap-4 mt-2">
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 mb-1 tracking-wider">BALANCE INICIAL COMPUESTO ($)</label>
+                        <input type="number" id="simBalanceInicial" value="10000" class="w-full p-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-white focus:ring-1 focus:ring-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 mb-1 tracking-wider">% ARRIESGADO POR OPERACIÓN</label>
+                        <input type="number" step="0.1" id="simRiesgoPorTrade" value="1.0" class="w-full p-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-white focus:ring-1 focus:ring-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 mb-1 tracking-wider">CANTIDAD DE TRADES A PROYECTAR</label>
+                        <input type="number" id="simCantidadTrades" value="100" class="w-full p-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-white focus:ring-1 focus:ring-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 mb-1 tracking-wider">R:R RETORNO ESTIMADO (E.G. 2.5 para 1:2.5)</label>
+                        <input type="number" step="0.1" id="simRR" value="2.5" class="w-full p-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-white focus:ring-1 focus:ring-blue-500 outline-none">
+                    </div>
+                </div>
+
+                <div class="p-4 bg-blue-500/5 rounded-xl border border-blue-500/10 text-xs text-slate-400 space-y-2">
+                    <p class="font-bold text-blue-400 font-header">¿De dónde saca la tasa de éxito el simulador?</p>
+                    <p>El algoritmo tomará tu **Win Rate actual del período seleccionado** (<span id="simWinRateSugerido" class="text-amber-400 font-bold">0%</span>) y ejecutará un modelo de simulación de capital de interés compuesto secuencial para mostrarte el potencial de tu estrategia.</p>
+                </div>
+
+                <button onclick="ejecutarSimulacion()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold p-3 rounded-lg text-xs tracking-wider transition-all cursor-pointer">
+                    ⚡ EJECUTAR MODELACIÓN MONTECARLO / COMPUESTA
+                </button>
+            </div>
+
+            <!-- RESULTADO VISUAL Y CURVA DEL SIMULADOR -->
+            <div class="glass-panel p-6 rounded-2xl border border-slate-800 flex-1 flex flex-col justify-between">
+                <div>
+                    <h4 class="text-xs font-bold text-blue-400 uppercase tracking-widest mb-1 font-header">PROYECCIÓN DE COMPUESTOS MATEMÁTICOS</h4>
+                    <p class="text-[11px] text-slate-400">Mira el impacto exponencial de tu estrategia aplicando un porcentaje de riesgo estable.</p>
+                </div>
+
+                <div class="h-[220px] mt-4 relative">
+                    <canvas id="simulationChartCanvas"></canvas>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4 mt-4 pt-4 border-t border-slate-800/80">
+                    <div class="text-center p-2 bg-slate-950/40 rounded-lg border border-slate-800">
+                        <span class="text-[9px] font-bold text-slate-500 uppercase">Capital Final Proyectado</span>
+                        <span id="simCapFinal" class="text-base font-black font-header text-emerald-400 block mt-0.5">$0.00</span>
+                    </div>
+                    <div class="text-center p-2 bg-slate-950/40 rounded-lg border border-slate-800">
+                        <span class="text-[9px] font-bold text-slate-500 uppercase">Multiplicador del Retorno</span>
+                        <span id="simMultiplicador" class="text-base font-black font-header text-blue-400 block mt-0.5">0.0x</span>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- VENTANA MODAL PARA AGREGAR NUEVA CUENTA / PORTAFOLIO -->
+    <div id="modalPortfolio" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center hidden">
+        <div class="glass-panel p-6 rounded-2xl border border-slate-700 max-w-sm w-full mx-4 flex flex-col gap-4">
+            <div>
+                <h4 class="text-md font-bold font-header text-white mb-1">Crear Nuevo Portafolio</h4>
+                <p class="text-xs text-slate-400">Separa tus backtests por estrategia o tipo de cuenta.</p>
+            </div>
+            <div>
+                <label class="block text-[10px] font-bold text-slate-400 mb-1 uppercase">Nombre de Portafolio / Setup</label>
+                <input type="text" id="newPortfolioName" placeholder="Ej: Cuenta Fondeo FTMO" class="w-full p-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-white focus:ring-1 focus:ring-blue-500 outline-none">
+            </div>
+            <div class="flex gap-2 justify-end">
+                <button onclick="cerrarModalPortfolio()" class="px-4 py-2 bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-300 rounded-lg text-xs cursor-pointer">
+                    Cancelar
+                </button>
+                <button onclick="confirmarNuevoPortafolio()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold cursor-pointer">
+                    Crear Portafolio
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let database = {
+            activePortfolio: "Portafolio Principal",
+            portfolios: {
+                "Portafolio Principal": {}
+            }
+        };
+
+        let direccionSeleccionada = '';
+        let estadoSeleccionado = '';
+        let audioHabilitado = true;
+
+        // Instancias globales para evitar bugs de superposición de gráficos en Chart.js
+        let growthChartInstance = null;
+        let dayPerformanceChartInstance = null;
+        let simulationChartInstance = null;
+
+        // Cargamos Tone.js Synthesizers para efectos de sonido
+        // Chime agudo y agradable para TP y una alerta suave para SL
+        let synthTP, synthSL;
+
+        window.onload = function() {
+            // Inicialización de audio seguro al primer interacción
+            inicializarAudioSintetizadores();
+
+            // Cargar base de datos guardada de forma segura
+            let datosGuardados = localStorage.getItem('quantum_ledger_v1');
+            if (datosGuardados) {
+                try {
+                    database = JSON.parse(datosGuardados);
+                } catch(e) {
+                    console.error("Error al cargar base de datos, usando valores por defecto.", e);
+                }
+            } else {
+                // Migración retrocompatible desde formatos viejos
+                let formatoViejo = localStorage.getItem('operaciones_trading_meses_v5');
+                if (formatoViejo) {
+                    try {
+                        let parsed = JSON.parse(formatoViejo);
+                        database.portfolios["Portafolio Principal"] = parsed;
+                        database.activePortfolio = "Portafolio Principal";
+                        localStorage.setItem('quantum_ledger_v1', JSON.stringify(database));
+                        showToast("Migración Exitosa", "Se importaron los datos de tu versión previa sin pérdidas.", "success");
+                    } catch(err) {
+                        console.error("Error de migración", err);
+                    }
+                }
+            }
+
+            // Población de portafolios en el selector de la cabecera
+            actualizarSelectorPortafolios();
+            // Pre-configurar fecha inicial de formulario
+            actualizarPredeterminadoFecha();
+            // Renderizar la terminal de datos
+            renderTable();
+        };
+
+        function inicializarAudioSintetizadores() {
+            synthTP = new Tone.PolySynth(Tone.Synth).toDestination();
+            synthTP.set({
+                oscillator: { type: "triangle" },
+                envelope: { attack: 0.05, decay: 0.1, sustain: 0.3, release: 0.8 }
+            });
+
+            synthSL = new Tone.Synth().toDestination();
+            synthSL.set({
+                oscillator: { type: "sawtooth" },
+                envelope: { attack: 0.1, decay: 0.3, sustain: 0.1, release: 0.5 }
+            });
+        }
+
+        function actualizarSelectorPortafolios() {
+            const selector = document.getElementById('portfolioSelector');
+            selector.innerHTML = '';
+            for (let name in database.portfolios) {
+                const opt = document.createElement('option');
+                opt.value = name;
+                opt.innerText = name;
+                if (name === database.activePortfolio) {
+                    opt.selected = true;
+                }
+                selector.appendChild(opt);
+            }
+        }
+
+        function cambiarPortafolio() {
+            const selector = document.getElementById('portfolioSelector');
+            database.activePortfolio = selector.value;
+            localStorage.setItem('quantum_ledger_v1', JSON.stringify(database));
+            renderTable();
+            showToast("Portafolio Cargado", `Se cambió al portafolio: ${database.activePortfolio}`, "info");
+        }
+
+        function nuevoPortafolio() {
+            document.getElementById('modalPortfolio').classList.remove('hidden');
+        }
+
+        function cerrarModalPortfolio() {
+            document.getElementById('modalPortfolio').classList.add('hidden');
+            document.getElementById('newPortfolioName').value = '';
+        }
+
+        function confirmarNuevoPortafolio() {
+            const nameInput = document.getElementById('newPortfolioName').value.trim();
+            if(!nameInput) {
+                showToast("Formulario incompleto", "Por favor introduce un nombre válido.", "error");
+                return;
+            }
+            if(database.portfolios[nameInput]) {
+                showToast("Portafolio duplicado", "Ya existe un portafolio con ese nombre.", "error");
+                return;
+            }
+
+            database.portfolios[nameInput] = {};
+            database.activePortfolio = nameInput;
+            actualizarSelectorPortafolios();
+            localStorage.setItem('quantum_ledger_v1', JSON.stringify(database));
+            cerrarModalPortfolio();
+            renderTable();
+            showToast("Portafolio Creado", `Bienvenido a tu nuevo lienzo de backtesting: ${nameInput}`, "success");
+        }
+
+        function getPeriodoActual() {
+            return {
+                anio: document.getElementById('selectorAnio').value,
+                mes: document.getElementById('selectorMes').value
+            };
+        }
+
+        function cambiarPeriodo() {
+            actualizarPredeterminadoFecha();
+            renderTable();
+        }
+
+        function actualizarPredeterminadoFecha() {
+            const { anio, mes } = getPeriodoActual();
+            const inputFecha = document.getElementById('fecha');
+            const targetAnio = anio === "ALL" ? "2026" : anio;
+            const targetMes = mes === "ALL" ? "03" : mes;
+            inputFecha.value = `${targetAnio}-${targetMes}-01`;
+        }
+
+        function toggleAudio() {
+            audioHabilitado = !audioHabilitado;
+            const btn = document.getElementById('btnAudioToggle');
+            if (audioHabilitado) {
+                btn.className = "p-2 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 hover:bg-emerald-500/20 cursor-pointer";
+                btn.innerText = "🔊 ACTIVO";
+                showToast("Sintetizador Activo", "Sonidos interactivos habilitados.", "info");
+            } else {
+                btn.className = "p-2 bg-slate-900 border border-slate-800 text-slate-500 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 hover:border-slate-700 cursor-pointer";
+                btn.innerText = "🔇 MUTE";
+                showToast("Audio Desactivado", "Sintetizador silenciado de forma segura.", "info");
+            }
+        }
+
+        function showToast(title, message, type = "success") {
+            const toast = document.getElementById('toastNotification');
+            const toastIcon = document.getElementById('toastIcon');
+            const toastTitle = document.getElementById('toastTitle');
+            const toastMessage = document.getElementById('toastMessage');
+
+            toastTitle.innerText = title;
+            toastMessage.innerText = message;
+
+            if (type === "success") {
+                toastIcon.className = "inline-flex items-center justify-center flex-shrink-0 w-10 h-10 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20";
+                toastIcon.innerHTML = "✓";
+                toast.className = "fixed top-5 right-5 z-50 transform transition-all duration-300 ease-out flex items-center p-4 rounded-xl shadow-2xl glass-panel text-slate-100 border border-emerald-500/30 max-w-md w-full";
+            } else if (type === "error") {
+                toastIcon.className = "inline-flex items-center justify-center flex-shrink-0 w-10 h-10 rounded-lg bg-rose-500/10 text-rose-400 border border-rose-500/20";
+                toastIcon.innerHTML = "✗";
+                toast.className = "fixed top-5 right-5 z-50 transform transition-all duration-300 ease-out flex items-center p-4 rounded-xl shadow-2xl glass-panel text-slate-100 border border-rose-500/30 max-w-md w-full";
+            } else {
+                toastIcon.className = "inline-flex items-center justify-center flex-shrink-0 w-10 h-10 rounded-lg bg-blue-500/10 text-blue-400 border border-blue-500/20";
+                toastIcon.innerHTML = "ℹ";
+                toast.className = "fixed top-5 right-5 z-50 transform transition-all duration-300 ease-out flex items-center p-4 rounded-xl shadow-2xl glass-panel text-slate-100 border border-blue-500/30 max-w-md w-full";
+            }
+
+            toast.style.transform = "translateY(0)";
+            setTimeout(() => {
+                toast.style.transform = "translateY(-150%)";
+            }, 3500);
+        }
+
+        function emitirAudioEfecto(estado) {
+            if(!audioHabilitado) return;
+            try {
+                // Forzar inicio de contexto de audio de Tone.js
+                if (Tone.context.state !== 'running') {
+                    Tone.start();
+                }
+                
+                if (estado === 'TP') {
+                    // Acorde celestial arpegiado ascendente en Do Mayor Séptima
+                    const ahora = Tone.now();
+                    synthTP.triggerAttackRelease("C5", "8n", ahora);
+                    synthTP.triggerAttackRelease("E5", "8n", ahora + 0.1);
+                    synthTP.triggerAttackRelease("G5", "8n", ahora + 0.2);
+                    synthTP.triggerAttackRelease("C6", "4n", ahora + 0.3);
+                } else if (estado === 'SL') {
+                    // Alerta menor descendente y un poco grave
+                    const ahora = Tone.now();
+                    synthSL.triggerAttackRelease("G3", "16n", ahora);
+                    synthSL.triggerAttackRelease("C3", "4n", ahora + 0.08);
+                }
+            } catch (err) {
+                console.warn("La reproducción de sonido falló temporalmente por restricciones del navegador.", err);
+            }
+        }
+
+        function setDireccion(dir) {
+            direccionSeleccionada = dir;
+            const btnBuy = document.getElementById('btnBuy');
+            const btnSell = document.getElementById('btnSell');
+            if (dir === 'BUY') {
+                btnBuy.className = "flex-1 py-2 rounded-lg font-bold text-xs bg-emerald-600/20 border border-emerald-500 text-emerald-400 scale-105 cursor-pointer shadow-lg";
+                btnSell.className = "flex-1 py-2 rounded-lg font-bold text-xs bg-slate-900 border border-slate-800 text-slate-500 opacity-40 cursor-pointer";
+            } else {
+                btnSell.className = "flex-1 py-2 rounded-lg font-bold text-xs bg-rose-600/20 border border-rose-500 text-rose-400 scale-105 cursor-pointer shadow-lg";
+                btnBuy.className = "flex-1 py-2 rounded-lg font-bold text-xs bg-slate-900 border border-slate-800 text-slate-500 opacity-40 cursor-pointer";
+            }
+        }
+
+        function setEstado(est) {
+            estadoSeleccionado = est;
+            const btnSL = document.getElementById('btnSL');
+            const btnTP = document.getElementById('btnTP');
+            if (est === 'SL') {
+                btnSL.className = "flex-1 py-2 rounded-lg font-bold text-xs bg-rose-600/20 border border-rose-500 text-rose-400 scale-105 cursor-pointer shadow-lg";
+                btnTP.className = "flex-1 py-2 rounded-lg font-bold text-xs bg-slate-900 border border-slate-800 text-slate-500 opacity-40 cursor-pointer";
+            } else {
+                btnTP.className = "flex-1 py-2 rounded-lg font-bold text-xs bg-emerald-600/20 border border-emerald-500 text-emerald-400 scale-105 cursor-pointer shadow-lg";
+                btnSL.className = "flex-1 py-2 rounded-lg font-bold text-xs bg-slate-900 border border-slate-800 text-slate-500 opacity-40 cursor-pointer";
+            }
+        }
+
+        document.getElementById('tradeForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const { anio, mes } = getPeriodoActual();
+            const portafolioName = database.activePortfolio;
+            
+            // Si el período filtrado es ALL, registramos el trade en base a la fecha del input de forma automática
+            const inputFecha = document.getElementById('fecha').value;
+            const partesFecha = inputFecha.split("-");
+            const tradeAnio = partesFecha[0];
+            const tradeMes = partesFecha[1];
+            const clavePeriodo = `${tradeAnio}-${tradeMes}`;
+
+            if (!database.portfolios[portafolioName][clavePeriodo]) {
+                database.portfolios[portafolioName][clavePeriodo] = [];
+            }
+
+            if (!direccionSeleccionada) {
+                showToast("Dirección Faltante", "Por favor selecciona si el Trade fue BUY o SELL.", "error");
+                return;
+            }
+            if (!estadoSeleccionado) {
+                showToast("Estado Faltante", "Por favor selecciona si el resultado fue TP o SL.", "error");
+                return;
+            }
+
+            const pipsTP = document.getElementById('pips').value || '0';
+            const pipsSL = document.getElementById('pipsSL').value || '0';
+            const montoOp = document.getElementById('monto').value || '0';
+
+            const trade = {
+                id: database.portfolios[portafolioName][clavePeriodo].length + 1,
+                lotaje: document.getElementById('lotaje').value,
+                divisa: document.getElementById('divisa').value.toUpperCase(),
+                fecha: inputFecha,
+                quiebres: document.getElementById('quiebres').value,
+                horaEntrada: document.getElementById('horaEntrada').value,
+                horaSalida: document.getElementById('horaSalida').value || '-',
+                direccion: direccionSeleccionada,
+                estado: estadoSeleccionado,
+                pips: pipsTP,
+                pipsSL: pipsSL,
+                monto: montoOp,
+                rr: document.getElementById('rr').value || '-',
+                linkEntrada: document.getElementById('linkEntrada').value || '',
+                linkSalida: document.getElementById('linkSalida').value || '',
+                setup: document.getElementById('setup').value.toUpperCase() || 'GENERAL'
+            };
+
+            database.portfolios[portafolioName][clavePeriodo].push(trade);
+            localStorage.setItem('quantum_ledger_v1', JSON.stringify(database));
+            
+            // Ejecutar efecto de sonido
+            emitirAudioEfecto(estadoSeleccionado);
+            
+            renderTable();
+            
+            // Reset de selectores de interfaz
+            this.reset();
+            actualizarPredeterminadoFecha();
+            direccionSeleccionada = '';
+            estadoSeleccionado = '';
+            
+            document.getElementById('btnBuy').className = "flex-1 py-2 rounded-lg font-bold text-xs bg-slate-900 border border-slate-800 text-slate-400 transition-all cursor-pointer hover:border-slate-700";
+            document.getElementById('btnSell').className = "flex-1 py-2 rounded-lg font-bold text-xs bg-slate-900 border border-slate-800 text-slate-400 transition-all cursor-pointer hover:border-slate-700";
+            document.getElementById('btnSL').className = "flex-1 py-2 rounded-lg font-bold text-xs bg-slate-900 border border-slate-800 text-slate-400 transition-all cursor-pointer hover:border-slate-700";
+            document.getElementById('btnTP').className = "flex-1 py-2 rounded-lg font-bold text-xs bg-slate-900 border border-slate-800 text-slate-400 transition-all cursor-pointer hover:border-slate-700";
+
+            showToast("Operación Registrada", `Trade agregado exitosamente en ${clavePeriodo}`, "success");
+        });
+
+        function eliminarTrade(id, periodo) {
+            const portafolioName = database.activePortfolio;
+            if (database.portfolios[portafolioName][periodo]) {
+                const targetIdx = database.portfolios[portafolioName][periodo].findIndex(op => op.id === id);
+                if (targetIdx !== -1) {
+                    database.portfolios[portafolioName][periodo].splice(targetIdx, 1);
+                    // Re-indexar IDs
+                    database.portfolios[portafolioName][periodo].forEach((op, index) => op.id = index + 1);
+                    localStorage.setItem('quantum_ledger_v1', JSON.stringify(database));
+                    renderTable();
+                    showToast("Operación Eliminada", "Se removió el registro de la terminal de base de datos.", "error");
+                }
+            }
+        }
+
+        function limpiarPeriodoActual() {
+            const { anio, mes } = getPeriodoActual();
+            const portafolioName = database.activePortfolio;
+            if (anio === "ALL" || mes === "ALL") {
+                showToast("Filtro no válido", "Por favor selecciona un año y un mes específicos para vaciar.", "error");
+                return;
+            }
+            const clave = `${anio}-${mes}`;
+            if(confirm(`¿Estás completamente seguro de vaciar el período ${clave} del portafolio ${portafolioName}?`)) {
+                database.portfolios[portafolioName][clave] = [];
+                localStorage.setItem('quantum_ledger_v1', JSON.stringify(database));
+                renderTable();
+                showToast("Período Limpiado", `Se borraron todos los registros para el período ${clave}`, "error");
+            }
+        }
+
+        function obtenerColeccionFiltrada() {
+            const { anio, mes } = getPeriodoActual();
+            const portafolioName = database.activePortfolio;
+            const records = [];
+
+            const keysToFetch = [];
+            for (let key in database.portfolios[portafolioName]) {
+                const parts = key.split("-"); // [YYYY, MM]
+                const matchAnio = anio === "ALL" || parts[0] === anio;
+                const matchMes = mes === "ALL" || parts[1] === mes;
+                if (matchAnio && matchMes) {
+                    keysToFetch.push(key);
+                }
+            }
+
+            keysToFetch.forEach(k => {
+                database.portfolios[portafolioName][k].forEach(op => {
+                    records.push({ ...op, periodoOriginal: k });
+                });
+            });
+
+            // Ordenamiento por fecha y hora cronológicamente
+            return records.sort((a, b) => {
+                const dtA = new Date(`${a.fecha}T${a.horaEntrada || '00:00'}`);
+                const dtB = new Date(`${b.fecha}T${b.horaEntrada || '00:00'}`);
+                return dtA - dtB;
+            });
+        }
+
+        function calcularMetricasAvanzadas(ops) {
+            const metrics = {
+                totalNet: 0,
+                totalPips: 0,
+                winRate: 0,
+                profitFactor: 0,
+                sharpe: 0,
+                maxDrawdown: 0,
+                recoveryFactor: 0,
+                rachaGanadoraMax: 0,
+                rachaPerdedoraMax: 0,
+                avgWin: 0,
+                avgLoss: 0,
+                totalTrades: ops.length
+            };
+
+            if (ops.length === 0) return metrics;
+
+            let balanceArray = [0];
+            let retornos = [];
+            let rachaG = 0; let rachaP = 0;
+            let winsSum = 0; let winsCount = 0;
+            let lossSum = 0; let lossCount = 0;
+            let currentRachaG = 0; let currentRachaP = 0;
+
+            ops.forEach(op => {
+                const val = parseFloat(op.monto || 0);
+                metrics.totalNet += val;
+                metrics.totalPips += (parseFloat(op.pips || 0) + parseFloat(op.pipsSL || 0));
+                
+                retornos.push(val);
+                balanceArray.push(metrics.totalNet);
+
+                if (op.estado === 'TP') {
+                    winsSum += val;
+                    winsCount++;
+                    currentRachaG++;
+                    if (currentRachaG > rachaG) rachaG = currentRachaG;
+                    currentRachaP = 0;
+                } else if (op.estado === 'SL') {
+                    lossSum += Math.abs(val);
+                    lossCount++;
+                    currentRachaP++;
+                    if (currentRachaP > rachaP) rachaP = currentRachaP;
+                    currentRachaG = 0;
+                }
+            });
+
+            // Win Rate
+            metrics.winRate = ((winsCount / ops.length) * 100).toFixed(1);
+            
+            // Profit Factor
+            metrics.profitFactor = lossSum > 0 ? (winsSum / lossSum).toFixed(2) : (winsSum > 0 ? "∞" : "0.00");
+
+            // Racha Máxima
+            metrics.rachaGanadoraMax = rachaG;
+            metrics.rachaPerdedoraMax = rachaP;
+
+            // Promedio de operaciones
+            metrics.avgWin = winsCount > 0 ? (winsSum / winsCount).toFixed(2) : "0.00";
+            metrics.avgLoss = lossCount > 0 ? (lossSum / lossCount).toFixed(2) : "0.00";
+
+            // Cálculo Matemático del Drawdown Máximo Real de la Curva
+            let peak = 0;
+            let maxDD = 0;
+            let currentCapital = 0;
+
+            balanceArray.forEach(val => {
+                if (val > peak) {
+                    peak = val;
+                }
+                const drawdown = peak > 0 ? ((peak - val) / peak) * 100 : 0;
+                if (drawdown > maxDD) {
+                    maxDD = drawdown;
+                }
+            });
+            metrics.maxDrawdown = maxDD.toFixed(2);
+
+            // Factor de Recuperación (Net Profit / Max Drawdown Monetario si DD > 0)
+            let peakMonetario = 0;
+            let maxDDMonetario = 0;
+            balanceArray.forEach(val => {
+                if(val > peakMonetario) peakMonetario = val;
+                const ddMonetario = peakMonetario - val;
+                if (ddMonetario > maxDDMonetario) maxDDMonetario = ddMonetario;
+            });
+            metrics.recoveryFactor = maxDDMonetario > 0 ? (metrics.totalNet / maxDDMonetario).toFixed(2) : "N/A";
+
+            // Sharpe Ratio simplificado (Retorno promedio / Desviación estándar de retornos)
+            if (retornos.length > 1) {
+                const promedio = retornos.reduce((a, b) => a + b, 0) / retornos.length;
+                const varianza = retornos.reduce((a, b) => a + Math.pow(b - promedio, 2), 0) / (retornos.length - 1);
+                const desvEstandar = Math.sqrt(varianza);
+                metrics.sharpe = desvEstandar > 0 ? (promedio / desvEstandar).toFixed(2) : "0.00";
+            } else {
+                metrics.sharpe = "0.00";
+            }
+
+            return metrics;
+        }
+
+        // Imported backups and user-entered fields are treated as untrusted text.
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, char => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[char]));
+        }
+
+        function safeExternalUrl(value) {
+            try {
+                const url = new URL(String(value ?? ''));
+                return ['http:', 'https:'].includes(url.protocol) ? escapeHtml(url.href) : '';
+            } catch {
+                return '';
+            }
+        }
+
+        function renderTable() {
+            const ops = obtenerColeccionFiltrada();
+            const tbody = document.getElementById('bitacoraBody');
+            tbody.innerHTML = '';
+
+            const metricas = calcularMetricasAvanzadas(ops);
+
+            ops.forEach(op => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-900/40 transition-colors text-center";
+                
+                const valOp = parseFloat(op.monto || 0);
+                const badgeDir = op.direccion === 'BUY' ? '<span class="bg-emerald-500/10 text-emerald-400 px-2.5 py-1 rounded-md font-extrabold text-[10px] border border-emerald-500/20">BUY</span>' : '<span class="bg-rose-500/10 text-rose-400 px-2.5 py-1 rounded-md font-extrabold text-[10px] border border-rose-500/20">SELL</span>';
+                const badgeEst = op.estado === 'TP' ? '<span class="bg-emerald-600 text-white px-2.5 py-1 rounded-md font-black text-[10px] shadow-md shadow-emerald-900/20">TP</span>' : '<span class="bg-rose-600 text-white px-2.5 py-1 rounded-md font-black text-[10px] shadow-md shadow-rose-900/20">SL</span>';
+
+                const entryUrl = safeExternalUrl(op.linkEntrada);
+                const exitUrl = safeExternalUrl(op.linkSalida);
+                tr.innerHTML = `
+                    <td class="p-3 border-r border-slate-800/60 font-semibold text-slate-500">${escapeHtml(op.id)}</td>
+                    <td class="p-3 border-r border-slate-800/60 text-slate-300 font-mono">${escapeHtml(op.lotaje)}</td>
+                    <td class="p-3 border-r border-slate-800/60 font-extrabold text-white tracking-wide">${escapeHtml(op.divisa)}</td>
+                    <td class="p-3 border-r border-slate-800/60 text-slate-400 font-medium">${escapeHtml(op.fecha)}</td>
+                    <td class="p-3 border-r border-slate-800/60 text-slate-400 font-medium">${escapeHtml(op.quiebres)}</td>
+                    <td class="p-3 border-r border-slate-800/60 text-slate-300 font-bold">${escapeHtml(op.horaEntrada)}</td>
+                    <td class="p-3 border-r border-slate-800/60 text-slate-400">${escapeHtml(op.horaSalida)}</td>
+                    <td class="p-3 border-r border-slate-800/60">${badgeDir}</td>
+                    <td class="p-3 border-r border-slate-800/60">${badgeEst}</td>
+                    <td class="p-3 border-r border-slate-800/60 font-semibold text-emerald-400">+${escapeHtml(op.pips)}</td>
+                    <td class="p-3 border-r border-slate-800/60 font-semibold text-rose-400">${escapeHtml(op.pipsSL)}</td>
+                    <td class="p-3 border-r border-slate-800/60 font-extrabold ${valOp >= 0 ? 'text-emerald-400' : 'text-rose-400'}">$${valOp.toFixed(2)}</td>
+                    <td class="p-3 border-r border-slate-800/60 text-slate-300 font-medium">${escapeHtml(op.rr)}</td>
+                    <td class="p-3 border-r border-slate-800/60 text-left">
+                        ${entryUrl ? `<a href="${entryUrl}" target="_blank" rel="noopener noreferrer" class="text-blue-400 hover:text-blue-300 underline font-semibold text-[10px]">VER CAPTURA ↗</a>` : '-'}
+                    </td>
+                    <td class="p-3 border-r border-slate-800/60 text-left">
+                        ${exitUrl ? `<a href="${exitUrl}" target="_blank" rel="noopener noreferrer" class="text-blue-400 hover:text-blue-300 underline font-semibold text-[10px]">VER RESULTADO ↗</a>` : '-'}
+                    </td>
+                    <td class="p-3 border-r border-slate-800/60 font-bold text-slate-200 tracking-wider text-[10px]">${escapeHtml(op.setup)}</td>
+                    <td class="p-3"><button type="button" data-action="delete" class="text-rose-500 hover:text-rose-400 font-bold transition-transform active:scale-95 cursor-pointer text-sm" aria-label="Eliminar operación">❌</button></td>
+                `;
+                tr.querySelector('[data-action="delete"]').addEventListener('click', () => {
+                    eliminarTrade(Number(op.id), op.periodoOriginal);
+                });
+                tbody.appendChild(tr);
+            });
+
+            // Imprimir KPIs en pantalla
+            document.getElementById('statGanancias').innerText = `$${metricas.totalNet.toFixed(2)}`;
+            document.getElementById('statGanancias').className = metricas.totalNet >= 0 ? "text-xl md:text-2xl font-black font-header mt-1 text-emerald-400" : "text-xl md:text-2xl font-black font-header mt-1 text-rose-500";
+            
+            // Retorno porcentual aproximado (asumiendo cuenta simulada base de 10k o dinámico)
+            const pctCrecimiento = ((metricas.totalNet / 10000) * 100).toFixed(2);
+            document.getElementById('statPctCrecimiento').innerText = `${pctCrecimiento >= 0 ? '+' : ''}${pctCrecimiento}% (Base $10k)`;
+
+            document.getElementById('statPips').innerText = `${metricas.totalPips >= 0 ? '+' : ''}${metricas.totalPips} Pips`;
+            document.getElementById('statPromedioPips').innerText = `${(metricas.totalPips / (metricas.totalTrades || 1)).toFixed(1)} pips/avg`;
+
+            document.getElementById('statWinRate').innerText = `${metricas.winRate}%`;
+            document.getElementById('statTotalTrades').innerText = `${metricas.totalTrades} Trades totales`;
+
+            document.getElementById('statProfitFactor').innerText = metricas.profitFactor;
+            
+            // Sharpe Ratio visual
+            document.getElementById('statSharpe').innerText = metricas.sharpe;
+            let calidadSharpe = "Inconsistente";
+            if (parseFloat(metricas.sharpe) >= 1 && parseFloat(metricas.sharpe) < 2) calidadSharpe = "Consistencia Media";
+            if (parseFloat(metricas.sharpe) >= 2) calidadSharpe = "Consistencia Excelente";
+            document.getElementById('statSharpeCalidad').innerText = calidadSharpe;
+
+            // Drawdown
+            document.getElementById('statMaxDD').innerText = `${metricas.maxDrawdown}%`;
+            document.getElementById('statRecoveryFactor').innerText = `Recovery Factor: ${metricas.recoveryFactor}`;
+
+            // Actualizar simuladores sugeridos
+            document.getElementById('simWinRateSugerido').innerText = `${metricas.winRate}%`;
+
+            // Rachas extras de analítica
+            document.getElementById('statRachaGanadora').innerText = metricas.rachaGanadoraMax;
+            document.getElementById('statRachaPerdedora').innerText = metricas.rachaPerdedoraMax;
+            document.getElementById('statPromedioGanadoras').innerText = `$${parseFloat(metricas.avgWin).toFixed(2)}`;
+            document.getElementById('statPromedioPerdedoras').innerText = `$${parseFloat(metricas.avgLoss).toFixed(2)}`;
+
+            // Lanzar analítica avanzada secundaria
+            procesarAnalisisComplementarios(ops);
+            renderizarGraficosDinámicos(ops);
+        }
+
+        function procesarAnalisisComplementarios(ops) {
+            if (ops.length === 0) {
+                document.getElementById('reporteModa').innerHTML = "<span class='text-slate-500 font-normal text-xs'>Sin operaciones cargadas en este período.</span>";
+                document.getElementById('reporteBloques').innerHTML = "<span class='text-slate-500 font-normal text-xs'>Registra operaciones para activar el informe medio por bloques.</span>";
+                document.getElementById('reporteSetups').innerHTML = "<span class='text-slate-500 font-normal text-xs'>Monitorea la efectividad cuantitativa de tus setups.</span>";
+                return;
+            }
+
+            let horasContador = Object.create(null);
+            let bloquesContador = Object.create(null);
+            let setupsContador = Object.create(null);
+
+            ops.forEach(op => {
+                if (op.horaEntrada && op.horaEntrada !== '-') {
+                    let horaStr = op.horaEntrada.split(':')[0] + ":00";
+                    horasContador[horaStr] = (horasContador[horaStr] || 0) + 1;
+
+                    let parts = op.horaEntrada.split(':');
+                    let m = parseInt(parts[1]);
+                    let h = parts[0];
+                    let minsBloque = Math.floor(m / 15) * 15;
+                    let bloqueStr = `${h}:${minsBloque === 0 ? '00' : minsBloque}`;
+
+                    if (!bloquesContador[bloqueStr]) bloquesContador[bloqueStr] = { total: 0, tp: 0, sl: 0 };
+                    bloquesContador[bloqueStr].total++;
+                    if (op.estado === 'TP') bloquesContador[bloqueStr].tp++;
+                    if (op.estado === 'SL') bloquesContador[bloqueStr].sl++;
+                }
+
+                let s = op.setup ? op.setup.trim().toUpperCase() : 'GENERAL';
+                if (!setupsContador[s]) {
+                    setupsContador[s] = { total: 0, tp: 0, sl: 0, ganancias: 0 };
+                }
+                setupsContador[s].total++;
+                setupsContador[s].ganancias += parseFloat(op.monto || 0);
+                if (op.estado === 'TP') setupsContador[s].tp++;
+                if (op.estado === 'SL') setupsContador[s].sl++;
+            });
+
+            // Moda
+            let maxHora = ""; let maxCount = 0;
+            for (let h in horasContador) {
+                if(horasContador[h] > maxCount) { maxCount = horasContador[h]; maxHora = h; }
+            }
+            document.getElementById('reporteModa').innerHTML = maxHora ? `Rango de las <span class="text-blue-400 font-extrabold font-header">${escapeHtml(maxHora)}</span> <span class="text-[10px] text-slate-500 block font-normal">Concentra ${maxCount} entradas de tu operativa.</span>` : "Sin patrón determinado";
+
+            // Bloques
+            let bloquesHtml = "";
+            for (let b in bloquesContador) {
+                let info = bloquesContador[b];
+                let wr = ((info.tp / info.total) * 100).toFixed(0);
+                bloquesHtml += `<div class="flex justify-between items-center bg-slate-950/60 p-2 rounded-lg border border-slate-800">
+                    <span>Bloque <b>${escapeHtml(b)}</b> (${info.total} ops)</span>
+                    <span class="${info.tp >= info.sl ? 'text-emerald-400' : 'text-rose-400'} font-bold">${wr}% Win Rate</span>
+                </div>`;
+            }
+            document.getElementById('reporteBloques').innerHTML = bloquesHtml || "Esperando datos...";
+
+            // Setups
+            let setupsHtml = "";
+            for (let s in setupsContador) {
+                let info = setupsContador[s];
+                let wr = ((info.tp / info.total) * 100).toFixed(0);
+                setupsHtml += `<div class="bg-slate-950/60 p-2 rounded-lg border border-slate-800 flex justify-between items-center flex-wrap gap-1">
+                    <span class="font-bold text-slate-200">${escapeHtml(s)}</span>
+                    <div class="flex gap-2 text-[10px]">
+                        <span class="text-slate-400">${info.total} trades</span>
+                        <span class="${info.ganancias >= 0 ? 'text-emerald-400':'text-rose-400'} font-bold">$${info.ganancias.toFixed(2)}</span>
+                        <span class="text-amber-400 font-bold">${wr}% WR</span>
+                    </div>
+                </div>`;
+            }
+            document.getElementById('reporteSetups').innerHTML = setupsHtml || "Esperando datos...";
+        }
+
+        function renderizarGraficosDinámicos(ops) {
+            const growthCanvas = document.getElementById('growthChartCanvas');
+            const dayCanvas = document.getElementById('dayPerformanceChartCanvas');
+
+            if (growthChartInstance) growthChartInstance.destroy();
+            if (dayPerformanceChartInstance) dayPerformanceChartInstance.destroy();
+
+            if (ops.length === 0) return;
+
+            // 1. Procesar curvas de crecimiento (Equity Curve)
+            let acumulado = 0;
+            const growthLabels = ["Inicio"];
+            const growthData = [0];
+
+            ops.forEach((op, idx) => {
+                acumulado += parseFloat(op.monto || 0);
+                let fechaCorta = op.fecha;
+                if(op.fecha && op.fecha.includes("-")) {
+                    const parts = op.fecha.split("-");
+                    fechaCorta = `${parts[2]}/${parts[1]}`;
+                }
+                growthLabels.push(`T-${idx + 1} (${fechaCorta})`);
+                growthData.push(acumulado);
+            });
+
+            const ctxG = growthCanvas.getContext('2d');
+            const gradG = ctxG.createLinearGradient(0, 0, 0, 240);
+            gradG.addColorStop(0, 'rgba(59, 130, 246, 0.35)');
+            gradG.addColorStop(1, 'rgba(59, 130, 246, 0.0)');
+
+            growthChartInstance = new Chart(ctxG, {
+                type: 'line',
+                data: {
+                    labels: growthLabels,
+                    datasets: [{
+                        label: 'Curva Balance ($)',
+                        data: growthData,
+                        borderColor: '#3b82f6',
+                        borderWidth: 2.5,
+                        backgroundColor: gradG,
+                        fill: true,
+                        tension: 0.2,
+                        pointBackgroundColor: '#60a5fa',
+                        pointHoverRadius: 6,
+                        pointRadius: 3
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { grid: { color: 'rgba(255, 255, 255, 0.03)' }, ticks: { color: '#64748b', font: { size: 9 } } },
+                        y: { grid: { color: 'rgba(255, 255, 255, 0.03)' }, ticks: { color: '#64748b', font: { size: 9 } } }
+                    }
+                }
+            });
+
+            // 2. Procesar Rendimiento por Día Operativo de la Semana
+            const diasSemana = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+            const sumasDias = { "Lunes": 0, "Martes": 0, "Miércoles": 0, "Jueves": 0, "Viernes": 0, "Sábado": 0, "Domingo": 0 };
+
+            ops.forEach(op => {
+                if (op.fecha) {
+                    const f = new Date(op.fecha + "T00:00:00");
+                    const numDia = f.getDay(); // 0 = Domingo, 1 = Lunes...
+                    let dNombre = "Domingo";
+                    if (numDia === 1) dNombre = "Lunes";
+                    else if (numDia === 2) dNombre = "Martes";
+                    else if (numDia === 3) dNombre = "Miércoles";
+                    else if (numDia === 4) dNombre = "Jueves";
+                    else if (numDia === 5) dNombre = "Viernes";
+                    else if (numDia === 6) dNombre = "Sábado";
+                    
+                    sumasDias[dNombre] += parseFloat(op.monto || 0);
+                }
+            });
+
+            const barColors = diasSemana.map(d => {
+                const esDiaClave = (d === "Martes" || d === "Jueves");
+                const esPositivo = sumasDias[d] >= 0;
+                
+                if (esDiaClave) {
+                    // Colores neón ultra definidos para tus días operativos principales
+                    return esPositivo ? 'rgba(6, 182, 212, 0.85)' : 'rgba(236, 72, 153, 0.85)';
+                } else {
+                    // Colores suaves para los días secundarios (para no competir por tu atención)
+                    return esPositivo ? 'rgba(16, 185, 129, 0.35)' : 'rgba(244, 63, 94, 0.35)';
+                }
+            });
+
+            const barBorders = diasSemana.map(d => {
+                const esDiaClave = (d === "Martes" || d === "Jueves");
+                const esPositivo = sumasDias[d] >= 0;
+                
+                if (esDiaClave) {
+                    return esPositivo ? '#06b6d4' : '#ec4899';
+                } else {
+                    return esPositivo ? 'rgba(16, 185, 129, 0.6)' : 'rgba(244, 63, 94, 0.6)';
+                }
+            });
+
+            const ctxD = dayCanvas.getContext('2d');
+            dayPerformanceChartInstance = new Chart(ctxD, {
+                type: 'bar',
+                data: {
+                    labels: diasSemana,
+                    datasets: [{
+                        label: 'Net Balance ($)',
+                        data: diasSemana.map(d => sumasDias[d]),
+                        backgroundColor: barColors,
+                        borderColor: barBorders,
+                        borderWidth: 1.5,
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { color: '#94a3b8', font: { size: 10, weight: 'bold' } } },
+                        y: { grid: { color: 'rgba(255, 255, 255, 0.03)' }, ticks: { color: '#64748b', font: { size: 9 } } }
+                    }
+                }
+            });
+        }
+
+        function ejecutarSimulacion() {
+            const balanceInicial = parseFloat(document.getElementById('simBalanceInicial').value || 10000);
+            const riesgoPorTrade = parseFloat(document.getElementById('simRiesgoPorTrade').value || 1.0) / 100;
+            const cantidadTrades = parseInt(document.getElementById('simCantidadTrades').value || 100);
+            const rrEsperado = parseFloat(document.getElementById('simRR').value || 2.5);
+
+            // Obtener win rate del periodo actual
+            const ops = obtenerColeccionFiltrada();
+            const metricas = calcularMetricasAvanzadas(ops);
+            const wr = (parseFloat(metricas.winRate) / 100) || 0.5; // Si no hay datos, asumimos 50% por consistencia de simulación
+
+            const simCanvas = document.getElementById('simulationChartCanvas');
+            if (simulationChartInstance) simulationChartInstance.destroy();
+
+            const simulationData = [balanceInicial];
+            const simulationLabels = ["Trade 0"];
+            let currentCapital = balanceInicial;
+
+            for (let i = 1; i <= cantidadTrades; i++) {
+                // Simulación determinística ponderada basada en el Win Rate
+                const esGanador = Math.random() < wr;
+                const riesgoMonetario = currentCapital * riesgoPorTrade;
+                
+                if (esGanador) {
+                    currentCapital += (riesgoMonetario * rrEsperado);
+                } else {
+                    currentCapital -= riesgoMonetario;
+                }
+                simulationData.push(currentCapital);
+                simulationLabels.push(`T-${i}`);
+            }
+
+            // Renderizar Gráfico del Simulador Compuesto
+            const ctxS = simCanvas.getContext('2d');
+            const gradS = ctxS.createLinearGradient(0, 0, 0, 200);
+            gradS.addColorStop(0, 'rgba(59, 130, 246, 0.25)');
+            gradS.addColorStop(1, 'rgba(59, 130, 246, 0.0)');
+
+            simulationChartInstance = new Chart(ctxS, {
+                type: 'line',
+                data: {
+                    labels: simulationLabels,
+                    datasets: [{
+                        label: 'Proyección Compuesta ($)',
+                        data: simulationData,
+                        borderColor: '#60a5fa',
+                        borderWidth: 2,
+                        backgroundColor: gradS,
+                        fill: true,
+                        tension: 0.1,
+                        pointRadius: 0 // Quitar puntos para mejor legibilidad en escalas grandes
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { grid: { color: 'rgba(255, 255, 255, 0.02)' }, ticks: { color: '#64748b', font: { size: 8 } } },
+                        y: { grid: { color: 'rgba(255, 255, 255, 0.02)' }, ticks: { color: '#64748b', font: { size: 9 } } }
+                    }
+                }
+            });
+
+            document.getElementById('simCapFinal').innerText = `$${currentCapital.toFixed(2)}`;
+            const multi = (currentCapital / balanceInicial).toFixed(1);
+            document.getElementById('simMultiplicador').innerText = `${multi}x`;
+
+            showToast("Simulación Ejecutada", "Simulación del comportamiento de equidad completada con éxito.", "success");
+        }
+
+        function filtrarTabla() {
+            const q = document.getElementById('tableFilter').value.toUpperCase();
+            const rows = document.getElementById('bitacoraBody').getElementsByTagName('tr');
+            for (let i = 0; i < rows.length; i++) {
+                const textDivisa = rows[i].cells[2] ? rows[i].cells[2].innerText.toUpperCase() : '';
+                const textSetup = rows[i].cells[15] ? rows[i].cells[15].innerText.toUpperCase() : '';
+                if (textDivisa.includes(q) || textSetup.includes(q)) {
+                    rows[i].style.display = "";
+                } else {
+                    rows[i].style.display = "none";
+                }
+            }
+        }
+
+        function exportarBackupJSON() {
+            try {
+                const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(database, null, 2));
+                const anchor = document.createElement('a');
+                anchor.setAttribute("href", dataStr);
+                anchor.setAttribute("download", `Backup_QuantumLedger_${database.activePortfolio}_${new Date().toISOString().slice(0,10)}.json`);
+                document.body.appendChild(anchor);
+                anchor.click();
+                anchor.remove();
+                showToast("Copia Guardada", "Fichero de base de datos descargado correctamente.", "success");
+            } catch(e) {
+                showToast("Error de Exportación", "Ocurrió un error al descargar el respaldo.", "error");
+            }
+        }
+
+        function importarBackupJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (parsed.portfolios) {
+                        if(confirm("Se importará el archivo combinado de carteras. Esto unirá y sobreescribirá carteras homónimas. ¿Deseas proceder?")) {
+                            database = parsed;
+                            actualizarSelectorPortafolios();
+                            localStorage.setItem('quantum_ledger_v1', JSON.stringify(database));
+                            renderTable();
+                            showToast("Base de datos Importada", "Se restablecieron todos los datos correctamente.", "success");
+                        }
+                    } else {
+                        showToast("Fichero Incorrecto", "El archivo no contiene un formato compatible con QuantumLedger.", "error");
+                    }
+                } catch(err) {
+                    showToast("Error de Lectura", "Ocurrió un error leyendo el archivo JSON.", "error");
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        function cambiarPestaña(targetTab) {
+            const tabs = document.querySelectorAll('.tab-content');
+            tabs.forEach(t => t.classList.add('hidden'));
+            document.getElementById(targetTab).classList.remove('hidden');
+
+            const tabButtons = ["tab_pestañaRegistro", "tab_pestañaAnalitica", "tab_pestañaSimulador"];
+            tabButtons.forEach(btn => {
+                const elem = document.getElementById(btn);
+                if (btn === `tab_${targetTab}`) {
+                    elem.className = "px-5 py-2.5 rounded-t-xl font-header font-bold text-xs transition-all border-b-2 border-blue-500 bg-slate-900 text-white cursor-pointer";
+                } else {
+                    elem.className = "px-5 py-2.5 rounded-t-xl font-header font-bold text-xs transition-all border-b-2 border-transparent text-slate-400 hover:text-slate-200 cursor-pointer";
+                }
+            });
+
+            // Re-renderizar gráficos en caso de cambiar de tab para evitar bugs de escalado
+            if (targetTab === 'pestañaAnalitica') {
+                const ops = obtenerColeccionFiltrada();
+                setTimeout(() => renderizarGraficosDinámicos(ops), 100);
+            }
+        }
+
+        function exportarPDF() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+
+            const portafolioName = database.activePortfolio;
+            const ops = obtenerColeccionFiltrada();
+            const metricas = calcularMetricasAvanzadas(ops);
+            const analisis = analizarTiemposParaPDF(ops);
+            const { anio, mes } = getPeriodoActual();
+            const periodoLabel = (anio === "ALL" || mes === "ALL") ? "Histórico Completo" : `${mes}/${anio}`;
+            const fechaGeneracion = new Date().toLocaleString('es-PE', { dateStyle: 'long', timeStyle: 'short' });
+
+            // Refrescar el gráfico de curva de equidad con el set de datos exacto que se está exportando
+            renderizarGraficosDinámicos(ops);
+
+            // ============ PORTADA PROFESIONAL ============
+            doc.setFillColor(2, 6, 23);
+            doc.rect(0, 0, 297, 210, 'F');
+
+            doc.setFillColor(59, 130, 246);
+            doc.rect(0, 0, 297, 3, 'F');
+
+            doc.setTextColor(148, 163, 184);
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(10);
+            doc.text("INSTITUTIONAL QUANT WORKSTATION", 148, 40, { align: "center" });
+
+            doc.setTextColor(255, 255, 255);
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(30);
+            doc.text("QUANTUM LEDGER", 148, 55, { align: "center" });
+            doc.setFontSize(14);
+            doc.setTextColor(59, 130, 246);
+            doc.text("INFORME PROFESIONAL DE TRADING", 148, 64, { align: "center" });
+
+            doc.setDrawColor(51, 65, 85);
+            doc.line(90, 72, 207, 72);
+
+            doc.setFontSize(11);
+            doc.setTextColor(226, 232, 240);
+            doc.setFont("helvetica", "normal");
+            doc.text(`Portafolio: ${portafolioName.toUpperCase()}`, 148, 84, { align: "center" });
+            doc.text(`Período analizado: ${periodoLabel}`, 148, 91, { align: "center" });
+            doc.text(`Generado el: ${fechaGeneracion}`, 148, 98, { align: "center" });
+
+            // Tarjetas KPI en la portada
+            const kpis = [
+                { label: "BALANCE NETO", value: `$${metricas.totalNet.toFixed(2)}`, color: metricas.totalNet >= 0 ? [16, 185, 129] : [244, 63, 94] },
+                { label: "WIN RATE", value: `${metricas.winRate}%`, color: [59, 130, 246] },
+                { label: "PROFIT FACTOR", value: `${metricas.profitFactor}`, color: [168, 85, 247] },
+                { label: "RATIO SHARPE", value: `${metricas.sharpe}`, color: [59, 130, 246] },
+                { label: "MAX DRAWDOWN", value: `${metricas.maxDrawdown}%`, color: [244, 63, 94] },
+                { label: "TOTAL TRADES", value: `${metricas.totalTrades}`, color: [226, 232, 240] }
+            ];
+
+            const cardW = 42; const cardH = 26; const startX = 20; const gapX = 4; const cardY = 112;
+            kpis.forEach((kpi, i) => {
+                const x = startX + i * (cardW + gapX);
+                doc.setFillColor(15, 23, 42);
+                doc.roundedRect(x, cardY, cardW, cardH, 2, 2, 'F');
+                doc.setDrawColor(51, 65, 85);
+                doc.roundedRect(x, cardY, cardW, cardH, 2, 2);
+                doc.setFontSize(7);
+                doc.setTextColor(148, 163, 184);
+                doc.text(kpi.label, x + cardW / 2, cardY + 8, { align: "center" });
+                doc.setFontSize(13);
+                doc.setFont("helvetica", "bold");
+                doc.setTextColor(kpi.color[0], kpi.color[1], kpi.color[2]);
+                doc.text(kpi.value, x + cardW / 2, cardY + 18, { align: "center" });
+                doc.setFont("helvetica", "normal");
+            });
+
+            // Curva de equidad embebida en la portada
+            const growthCanvas = document.getElementById('growthChartCanvas');
+            if (growthCanvas && ops.length > 0) {
+                try {
+                    const imgData = growthCanvas.toDataURL('image/png', 1.0);
+                    doc.setFontSize(9);
+                    doc.setTextColor(148, 163, 184);
+                    doc.text("CURVA DE EQUIDAD (BALANCE ACUMULADO)", 148, 148, { align: "center" });
+                    doc.setFillColor(15, 23, 42);
+                    doc.roundedRect(60, 152, 177, 45, 2, 2, 'F');
+                    doc.addImage(imgData, 'PNG', 62, 153, 173, 43);
+                } catch (e) {
+                    console.warn("No se pudo capturar la curva de equidad:", e);
+                }
+            }
+
+            doc.setFontSize(8);
+            doc.setTextColor(100, 116, 139);
+            doc.text(`Moda horaria de entrada: ${analisis.moda}  |  Mayor racha ganadora: ${metricas.rachaGanadoraMax}  |  Mayor racha perdedora: ${metricas.rachaPerdedoraMax}`, 148, 203, { align: "center" });
+
+            // ============ PÁGINA 2+: BITÁCORA DETALLADA ============
+            doc.addPage();
+
+            doc.setFillColor(2, 6, 23);
+            doc.rect(10, 10, 277, 16, 'F');
+            doc.setTextColor(255, 255, 255);
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(14);
+            doc.text(`BITÁCORA DE OPERACIONES — ${portafolioName.toUpperCase()} (${periodoLabel})`, 148, 20, { align: "center" });
+
+            doc.setFillColor(15, 23, 42);
+            doc.rect(10, 30, 277, 17, 'F');
+            doc.setDrawColor(51, 65, 85);
+            doc.rect(10, 30, 277, 17);
+            doc.setFontSize(9);
+            doc.setTextColor(226, 232, 240);
+            doc.setFont("helvetica", "normal");
+            doc.text(`Total Balance: $${metricas.totalNet.toFixed(2)}  |  Pips Netos: ${metricas.totalPips}  |  Win Rate: ${metricas.winRate}%  |  Profit Factor: ${metricas.profitFactor}  |  Sharpe: ${metricas.sharpe}  |  Max DD: ${metricas.maxDrawdown}%`, 14, 40);
+
+            // Armar estructura de la tabla PDF
+            const headers = [["N°", "LOT", "DIVISA", "FECHA", "2 QUIEB.", "H:IN", "H:OUT", "DIR", "ESTADO", "P:TP", "P:SL", "RES ($)", "R:R", "LINK IN", "LINK OUT", "SETUP"]];
+            const data = ops.map(op => [
+                op.id, op.lotaje, op.divisa, op.fecha, op.quiebres, op.horaEntrada, op.horaSalida, op.direccion, op.estado, `+${op.pips}`, op.pipsSL, `$${parseFloat(op.monto).toFixed(2)}`, op.rr, 
+                op.linkEntrada ? 'Captura ↗' : '-', op.linkSalida ? 'Resultado ↗' : '-', op.setup
+            ]);
+
+            doc.autoTable({
+                startY: 51,
+                head: headers,
+                body: data,
+                theme: 'grid',
+                headStyles: { fillColor: [2, 6, 23], textColor: [255, 255, 255], fontSize: 8, halign: 'center' },
+                bodyStyles: { fontSize: 7, halign: 'center', textColor: [51, 65, 85] },
+                alternateRowStyles: { fillColor: [248, 250, 252] },
+                styles: { cellPadding: 1.2, lineColor: [226, 232, 240] },
+                columnStyles: {
+                    11: { fontStyle: 'bold' },
+                    13: { textColor: [37, 99, 235], fontStyle: 'bold' },
+                    14: { textColor: [37, 99, 235], fontStyle: 'bold' }
+                },
+                didDrawCell: function(data) {
+                    if (data.row.section === 'body') {
+                        let opIndex = data.row.index;
+                        let currentTrade = ops[opIndex];
+                        if (data.column.index === 13 && currentTrade.linkEntrada) {
+                            doc.link(data.cell.x, data.cell.y, data.cell.width, data.cell.height, { url: currentTrade.linkEntrada });
+                        }
+                        if (data.column.index === 14 && currentTrade.linkSalida) {
+                            doc.link(data.cell.x, data.cell.y, data.cell.width, data.cell.height, { url: currentTrade.linkSalida });
+                        }
+                    }
+                },
+                didDrawPage: function(dataArg) {
+                    const pageCount = doc.internal.getNumberOfPages();
+                    const pageCurrent = doc.internal.getCurrentPageInfo().pageNumber;
+                    doc.setFontSize(7);
+                    doc.setTextColor(148, 163, 184);
+                    doc.text(`Quantum Ledger v100.2 — Documento generado automáticamente  |  Página ${pageCurrent} de ${pageCount}`, 148, 202, { align: "center" });
+                }
+            });
+
+            doc.save(`Reporte_QuantumLedger_${portafolioName}_${periodoLabel.replace("/", "-")}.pdf`);
+            showToast("Informe Generado", "Se exportó el reporte profesional en PDF con portada, KPIs y curva de equidad.", "success");
+        }
+
+        let recognition = null;
+        let isListening = false;
+
+        function toggleVoiceRecognition() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                showToast("Soporte de Voz Ausente", "Tu navegador actual no soporta reconocimiento de voz nativo. Usa Google Chrome o MS Edge.", "error");
+                return;
+            }
+
+            const micButton = document.getElementById('btnVoiceInput');
+            const micText = document.getElementById('voiceMicText');
+
+            if (isListening) {
+                recognition.stop();
+                return;
+            }
+
+            if (!recognition) {
+                recognition = new SpeechRecognition();
+                recognition.lang = 'es-ES';
+                recognition.continuous = false;
+                recognition.interimResults = false;
+
+                recognition.onstart = () => {
+                    isListening = true;
+                    micButton.className = "flex items-center gap-1.5 px-3 py-1.5 bg-rose-500/20 border border-rose-500/50 hover:bg-rose-500/35 text-rose-400 rounded-lg text-xs font-bold transition-all cursor-pointer shadow-sm glow-rose animate-pulse";
+                    micText.innerText = "ESCUCHANDO...";
+                    showToast("Micrófono Activo", "Dicta todo el trade y termina con 'guardar'. Ej: 'compra oro lote cero punto diez, hoy, entrada a las nueve, salida a las diez y media, con dos quiebres, gané setenta y siete pips, monto trescientos quince dólares, r r dos punto cinco, setup ruptura, guardar'. Los links se cargan a mano.", "info");
+                };
+
+                recognition.onresult = (event) => {
+                    const speechToText = event.results[0][0].transcript;
+                    parseVoiceCommand(speechToText);
+                };
+
+                recognition.onerror = (event) => {
+                    console.error("Error en reconocimiento de voz:", event.error);
+                    showToast("Error de Reconocimiento", `No se pudo procesar: ${event.error}`, "error");
+                    desactivarMicUI();
+                };
+
+                recognition.onend = () => {
+                    desactivarMicUI();
+                };
+            }
+
+            try {
+                recognition.start();
+            } catch(e) {
+                console.error("Fallo al iniciar micrófono:", e);
+            }
+
+            function desactivarMicUI() {
+                isListening = false;
+                micButton.className = "flex items-center gap-1.5 px-3 py-1.5 bg-blue-500/10 border border-blue-500/30 hover:bg-blue-500/20 text-blue-400 rounded-lg text-xs font-bold transition-all cursor-pointer shadow-sm glow-blue";
+                micText.innerText = "DICTADO POR VOZ";
+            }
+        }
+
+        function parseVoiceCommand(text) {
+            const rawText = text.toLowerCase().trim();
+            showToast("Procesando Dictado", `Analizando: "${text}"`, "info");
+
+            // 1. Dirección: BUY o SELL
+            if (rawText.includes("compra") || rawText.includes("buy") || rawText.includes("largo") || rawText.includes("adquisición")) {
+                setDireccion('BUY');
+            } else if (rawText.includes("venta") || rawText.includes("sell") || rawText.includes("corto")) {
+                setDireccion('SELL');
+            }
+
+            // 2. Estado Final: TP o SL
+            if (rawText.includes("take profit") || rawText.includes("tp") || rawText.includes("ganado") || rawText.includes("ganó") || rawText.includes("gané") || rawText.includes("ganadora") || rawText.includes("beneficio")) {
+                setEstado('TP');
+            } else if (rawText.includes("stop loss") || rawText.includes("sl") || rawText.includes("perdido") || rawText.includes("perdí") || rawText.includes("perdió") || rawText.includes("perdedora") || rawText.includes("pérdida")) {
+                setEstado('SL');
+            }
+
+            // 3. Activo o Divisa compatible
+            const activosMap = {
+                "oro": "XAUUSD", "gold": "XAUUSD", "plata": "XAGUSD", "silver": "XAGUSD",
+                "bitcoin": "BTCUSD", "ethereum": "ETHUSD", "euro": "EURUSD", "libra": "GBPUSD",
+                "yen": "USDJPY", "dólar australiano": "AUDUSD"
+            };
+            
+            let divisaDetectada = false;
+            for (const key in activosMap) {
+                if (rawText.includes(key)) {
+                    document.getElementById('divisa').value = activosMap[key];
+                    divisaDetectada = true;
+                    break;
+                }
+            }
+            if (!divisaDetectada) {
+                const parMatch = rawText.match(/[a-z]{6}/);
+                if (parMatch) {
+                    document.getElementById('divisa').value = parMatch[0].toUpperCase();
+                }
+            }
+
+            // Normalización para interpretar números decimales dichos en voz alta en español
+            let parsedText = rawText
+                .replace(/cero\s+punto\s+(\w+)/g, (m, p1) => {
+                    const val = mapWordToNumber(p1);
+                    return "0." + (val < 10 ? "0" + val : val);
+                })
+                .replace(/(\d+)\s+punto\s+(\d+)/g, "$1.$2")
+                .replace(/coma/g, ".");
+
+            // 4. Extracción de Lotaje
+            const lotajeMatch = parsedText.match(/(?:lotaje|lotes|lote|volumen|lotajes)\s*de?\s*([0-9.]+)/i);
+            if (lotajeMatch) {
+                document.getElementById('lotaje').value = lotajeMatch[1];
+            } else {
+                const decMatch = parsedText.match(/\b0\.[0-9]+\b/);
+                if (decMatch) {
+                    document.getElementById('lotaje').value = decMatch[0];
+                }
+            }
+
+            // 5. Extracción de Pips TP / SL
+            const pipsTPMatch = parsedText.match(/(?:pips|pip|tp|beneficio|take profit)\s*de?\s*([0-9]+)/i);
+            if (pipsTPMatch) {
+                document.getElementById('pips').value = pipsTPMatch[1];
+                document.getElementById('pipsSL').value = 0;
+            }
+
+            const pipsSLMatch = parsedText.match(/(?:stop loss|sl|stop|pérdida|perdida)\s*de?\s*([0-9]+)/i);
+            if (pipsSLMatch) {
+                let slVal = parseInt(pipsSLMatch[1]);
+                if (slVal > 0) slVal = -slVal;
+                document.getElementById('pipsSL').value = slVal;
+            }
+
+            if (!pipsTPMatch && !pipsSLMatch) {
+                const generalPips = parsedText.match(/(?:pips|pip)\s*de?\s*(-?[0-9]+)/i);
+                if (generalPips) {
+                    const pValue = parseInt(generalPips[1]);
+                    if (pValue >= 0) {
+                        document.getElementById('pips').value = pValue;
+                        document.getElementById('pipsSL').value = 0;
+                    } else {
+                        document.getElementById('pipsSL').value = pValue;
+                        document.getElementById('pips').value = 0;
+                    }
+                }
+            }
+
+            // 6. Extracción de Monto Financiero ($)
+            const montoMatch = parsedText.match(/(?:monto|resultado|dolares|dólares|ganancia|monto de|perdí|gané|\$)\s*de?\s*(-?[0-9.]+)/i);
+            if (montoMatch) {
+                document.getElementById('monto').value = Math.abs(parseFloat(montoMatch[1]));
+            }
+
+            // 7. R:R (Riesgo Beneficio)
+            const rrMatch = parsedText.match(/(?:rr|ratio|riesgo|relacion)\s*de?\s*([0-9.]+)/i);
+            if (rrMatch) {
+                document.getElementById('rr').value = rrMatch[1];
+            }
+
+            // 8. Setup / Estrategia
+            const setupMatch = parsedText.match(/(?:setup|estrategia|patron|patrón)\s+(\w+(\s+\w+)?)/i);
+            if (setupMatch) {
+                document.getElementById('setup').value = setupMatch[1].toUpperCase();
+            }
+
+            // 9. Fecha de la operación (hoy / ayer / fecha explícita dd/mm o dd-mm)
+            const hoy = new Date();
+            const formatearFechaISO = (d) => {
+                const y = d.getFullYear();
+                const m = String(d.getMonth() + 1).padStart(2, '0');
+                const day = String(d.getDate()).padStart(2, '0');
+                return `${y}-${m}-${day}`;
+            };
+            if (rawText.includes("hoy")) {
+                document.getElementById('fecha').value = formatearFechaISO(hoy);
+            } else if (rawText.includes("ayer")) {
+                const ayer = new Date(hoy);
+                ayer.setDate(ayer.getDate() - 1);
+                document.getElementById('fecha').value = formatearFechaISO(ayer);
+            } else if (rawText.includes("anteayer")) {
+                const anteayer = new Date(hoy);
+                anteayer.setDate(anteayer.getDate() - 2);
+                document.getElementById('fecha').value = formatearFechaISO(anteayer);
+            } else {
+                const fechaExplicita = rawText.match(/\b(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?\b/);
+                if (fechaExplicita) {
+                    const dia = fechaExplicita[1].padStart(2, '0');
+                    const mes = fechaExplicita[2].padStart(2, '0');
+                    const anio = fechaExplicita[3] ? (fechaExplicita[3].length === 2 ? "20" + fechaExplicita[3] : fechaExplicita[3]) : hoy.getFullYear();
+                    document.getElementById('fecha').value = `${anio}-${mes}-${dia}`;
+                }
+            }
+
+            // 10. ¿2 Quiebres de estructura?
+            if (rawText.match(/(con\s+(dos\s+)?quiebre|dos\s+quiebres|sí\s+quiebre)/)) {
+                document.getElementById('quiebres').value = "SÍ";
+            } else if (rawText.match(/(sin\s+quiebre|no\s+quiebre|cero\s+quiebre)/)) {
+                document.getElementById('quiebres').value = "NO";
+            }
+
+            // 11. Hora de entrada y salida (formato "a las 9", "9:30", "nueve y media")
+            const normalizarHora = (horaStr) => {
+                let m = horaStr.match(/(\d{1,2})[:h](\d{2})/);
+                if (m) return `${m[1].padStart(2, '0')}:${m[2]}`;
+                m = horaStr.match(/(\d{1,2})\s+y\s+media/);
+                if (m) return `${m[1].padStart(2, '0')}:30`;
+                m = horaStr.match(/(\d{1,2})/);
+                if (m) return `${m[1].padStart(2, '0')}:00`;
+                return null;
+            };
+
+            const entradaMatch = parsedText.match(/(?:entrada|entré|entro|entramos)[^0-9]{0,15}(\d{1,2}(?:[:h]\d{2})?(?:\s+y\s+media)?)/i);
+            if (entradaMatch) {
+                const horaNorm = normalizarHora(entradaMatch[1]);
+                if (horaNorm) document.getElementById('horaEntrada').value = horaNorm;
+            }
+
+            const salidaMatch = parsedText.match(/(?:salida|salí|salgo|salimos)[^0-9]{0,15}(\d{1,2}(?:[:h]\d{2})?(?:\s+y\s+media)?)/i);
+            if (salidaMatch) {
+                const horaNorm = normalizarHora(salidaMatch[1]);
+                if (horaNorm) document.getElementById('horaSalida').value = horaNorm;
+            }
+
+            showToast("Formulario Rellenado", "Campos interpretados exitosamente de tu dictado.", "success");
+
+            // 12. Comando de guardado por voz: si el dictado termina en "guardar" / "registrar" / "confirmar",
+            // se envía el formulario automáticamente (los links, si están vacíos, quedan pendientes de carga manual).
+            if (rawText.match(/\b(guardar|guarda|registrar|registra|confirmar|confirma|listo|finalizar)\b/)) {
+                setTimeout(() => {
+                    const form = document.getElementById('tradeForm');
+                    if (form.requestSubmit) {
+                        form.requestSubmit();
+                    } else {
+                        form.dispatchEvent(new Event('submit', { cancelable: true }));
+                    }
+                }, 350);
+            }
+        }
+
+        function mapWordToNumber(word) {
+            const numbers = {
+                "cero": 0, "uno": 1, "un": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10,
+                "veinte": 20, "treinta": 30, "cuarenta": 40, "cincuenta": 50, "sesenta": 60, "setenta": 70, "ochenta": 80, "noventa": 90, "cien": 100
+            };
+            return numbers[word] !== undefined ? numbers[word] : parseFloat(word);
+        }
+
+        // Helper para mapear tiempos rápido sin pintar en el DOM durante el PDF
+        function analizarTiemposParaPDF(ops) {
+            if (ops.length === 0) return { moda: "N/A" };
+            let horasContador = {};
+            ops.forEach(op => {
+                if (op.horaEntrada && op.horaEntrada !== '-') {
+                    let horaStr = op.horaEntrada.split(':')[0] + ":00";
+                    horasContador[horaStr] = (horasContador[horaStr] || 0) + 1;
+                }
+            });
+            let maxHora = ""; let maxCount = 0;
+            for (let h in horasContador) {
+                if(horasContador[h] > maxCount) { maxCount = horasContador[h]; maxHora = h; }
+            }
+            return { moda: maxHora ? `Rango de las ${maxHora} (${maxCount} entradas)` : "Sin patrón" };
+        }
+    </script>
+</body>
+</html>
